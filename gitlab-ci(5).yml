@@ -1,0 +1,48 @@
+variables:
+  DOCKERFILE: "dockerfile"
+  REGISTRY: "10.33.193.6:5000"
+  IMAGE_NAME: "myimage"
+  IMAGE_TAG: "latest"
+  FULL_IMAGE_NAME: "${REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+
+stages:
+  - build
+  - scan
+
+# Build and push Docker image (Self
+build_docker_image:
+  stage: build
+  image: docker:latest
+  tags:
+    - dockerrunner
+  services:
+    - name: docker:dind
+      command: ["--tls=false", "--insecure-registry=10.33.193.6:5000", "--dns=8.8.8.8" ]
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+    REGISTRY_URL: "10.33.193.6:5000"
+    FULL_IMAGE_NAME: "${REGISTRY_URL}/myimage"
+  script:
+    - echo "Building Docker image..."
+    - docker build -f ${DOCKERFILE} -t ${FULL_IMAGE_NAME} .
+    - echo "Pushing Docker image to registry..."
+    - docker push ${FULL_IMAGE_NAME}
+  only:
+    - main
+# Trivy vulnerability scan
+trivy_scan:
+  stage: scan
+  tags:
+    - dockerrunner
+  before_script:
+    - echo "Installing Trivy..."
+    - apk add --no-cache curl bash || (apt-get update && apt-get install -y curl)
+    - curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+  script:
+    - echo "Scanning Docker image for vulnerabilities..."
+    - trivy image --severity HIGH,CRITICAL ${FULL_IMAGE_NAME}
+  allow_failure: true
+  only:
+    - main
+

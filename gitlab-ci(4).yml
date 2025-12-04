@@ -1,0 +1,25 @@
+stages:
+  - build
+ 
+variables:
+  DOCKERFILE: "dockerfile"      # Dockerfile path
+  REGISTRY: "registry.gitlab.com/sushantgupta/cicd-python" # GitLab registry
+  IMAGE_NAME: "myimage"
+  IMAGE_TAG: "latest"
+  DOCKER_HOST: tcp://docker:2375/
+  DOCKER_TLS_CERTDIR: ""
+ 
+build_docker_image:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  before_script:
+    - echo "Logging into Docker registry..."
+    - echo "$CI_REGISTRY_PASSWORD" | docker login registry.gitlab.com -u "$CI_REGISTRY_USER" --password-stdin
+  script:
+    - echo "Building Docker image..."
+    - docker build -f $DOCKERFILE -t $REGISTRY/$IMAGE_NAME:$IMAGE_TAG .
+    - docker push $REGISTRY/$IMAGE_NAME:$IMAGE_TAG
+  only:
+    - main
